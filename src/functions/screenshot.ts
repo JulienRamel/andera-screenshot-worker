@@ -1,7 +1,11 @@
 import { defineFunction } from '@andera-top/worker-core'
-import { getFreeContext, releaseContext } from '../helpers/playwrightPool'
-import { log, warn, error } from '@andera-top/worker-core/dist/utils/logger'
+import { config } from '../config'
+import { withContext } from '../helpers/playwrightPool'
+import { isPrivateHost, watchPrivateDocuments } from '../helpers/privateNetwork'
+import { log } from '@andera-top/worker-core/dist/utils/logger'
 import { URL } from 'url'
+
+const PRIVATE_ADDRESS_ERROR = '[SCREENSHOT] Private addresses are refused, set ALLOW_PRIVATE_ADDRESSES=true to allow them'
 
 // Validate that the provided URL is well-formed and uses http or https
 function validateUrlBasic(urlString: string) {
@@ -14,24 +18,13 @@ function validateUrlBasic(urlString: string) {
   if (!['http:', 'https:'].includes(url.protocol)) {
     throw new Error('[SCREENSHOT] Only http and https are allowed')
   }
+  if (!config.baseWorkerSpecificConfig.allowPrivateAddresses && isPrivateHost(url.hostname)) throw new Error(PRIVATE_ADDRESS_ERROR)
 }
 
 // Format the screenshot result according to the requested returnType
-function formatScreenshotResult(buffer: unknown, returnType: string) {
-  if (returnType === 'binary') {
-    if (Buffer.isBuffer(buffer)) {
-      return { screenshot: buffer.toString('binary') }
-    } else if (typeof buffer === 'string') {
-      return { screenshot: Buffer.from(buffer, 'base64').toString('binary') }
-    }
-  } else if (returnType === 'base64') {
-    if (typeof buffer === 'string') {
-      return { screenshot: buffer }
-    } else if (Buffer.isBuffer(buffer)) {
-      return { screenshot: buffer.toString('base64') }
-    }
-  }
-  throw new Error('Unexpected screenshot buffer type or returnType')
+function formatScreenshotResult(image: Buffer, returnType: string) {
+  if (returnType !== 'binary' && returnType !== 'base64') throw new Error('Unexpected returnType')
+  return { screenshot: image.toString(returnType) }
 }
 
 export const screenshot = defineFunction({
@@ -62,80 +55,39 @@ export const screenshot = defineFunction({
       `Taking screenshot: url=${url}, width=${width}, height=${height}, imageType=${imageType}, waitForSelector=${waitForSelector}, quality=${quality}, delay=${delay}`
     )
 
-    // Get a free Playwright context (slot) from the pool
-    const slot = await getFreeContext()
-    if (!slot) throw new Error('[SCREENSHOT] No free Playwright context available')
-    const { context: browserContext, index } = slot
-
-    // Set up timeout management
     const timeoutMs = screenshot.config?.timeout ?? 30000
-    let timeoutId: NodeJS.Timeout | null = null
-    let finished = false
+    // Worker Core aborts the signal at the timeout. The slot stays taken until this handler ends, so it must stop at once.
+    const aborted = new Promise<never>((_, reject) => {
+      context?.signal.addEventListener('abort', () => reject(new Error('[SCREENSHOT] Screenshot timeout')), { once: true })
+    })
 
-    try {
-      // Optional delay before taking the screenshot
-      if (delay && delay > 0) {
-        await new Promise(resolve => setTimeout(resolve, delay))
+    return withContext(browserContext => {
+      const capture = async () => {
+        // Optional delay before taking the screenshot
+        if (delay && delay > 0) {
+          await new Promise(resolve => setTimeout(resolve, delay))
+        }
+
+        const page = await browserContext.newPage()
+        const reachedPrivateAddress = config.baseWorkerSpecificConfig.allowPrivateAddresses ? undefined : watchPrivateDocuments(page)
+
+        // Set the viewport size
+        await page.setViewportSize({ width: Number(width), height: Number(height) })
+
+        // Navigate to the target URL
+        await page.goto(url, { waitUntil: 'networkidle', timeout: timeoutMs })
+
+        // Optionally wait for a selector to appear
+        if (waitForSelector) {
+          await page.waitForSelector(waitForSelector, { timeout: timeoutMs })
+        }
+
+        // Quality is only used for JPEG
+        const image = await page.screenshot({ type: imageType, quality: imageType === 'jpeg' ? quality : undefined, timeout: timeoutMs })
+        if (await reachedPrivateAddress?.()) throw new Error(PRIVATE_ADDRESS_ERROR)
+        return formatScreenshotResult(image, returnType)
       }
-
-      // Race between the screenshot logic and the global timeout
-      return await Promise.race([
-        (async () => {
-          // Open a new page in the allocated context
-          const page = await browserContext.newPage()
-
-          // Set the viewport size
-          await page.setViewportSize({ width: Number(width), height: Number(height) })
-
-          // Navigate to the target URL
-          await page.goto(url, { waitUntil: 'networkidle', timeout: timeoutMs })
-
-          // Optionally wait for a selector to appear
-          if (waitForSelector) {
-            await page.waitForSelector(waitForSelector, { timeout: timeoutMs })
-          }
-
-          // Build screenshot options
-          let options: any = { type: imageType }
-
-          // Quality is only used for JPEG
-          if (imageType === 'jpeg' && typeof quality === 'number') {
-            options.quality = quality
-          }
-
-          let buffer: unknown
-          try {
-            // Take the screenshot with a timeout
-            buffer = await Promise.race([
-              page.screenshot({ ...options, encoding: returnType === 'binary' ? 'binary' : 'base64' }),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('screenshot() timeout')), timeoutMs)),
-            ])
-            finished = true
-            await page.close()
-
-            // Format and return the screenshot result
-            return formatScreenshotResult(buffer, returnType)
-          } catch (err) {
-            error('[SCREENSHOT]', `Error during page.screenshot() (${returnType}):`, err)
-            await page.close()
-            throw err
-          }
-        })(),
-        // Global timeout for the whole function
-        new Promise((_, reject) => {
-          timeoutId = setTimeout(async () => {
-            if (!finished) {
-              warn('[SCREENSHOT]', `Timeout reached for url=${url}, width=${width}, height=${height} (slot ${index}) - releasing context`)
-              await releaseContext(index)
-            }
-            reject(new Error('[SCREENSHOT] Screenshot timeout'))
-          }, timeoutMs)
-        }),
-      ])
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId)
-      // Always release the context (slot) after use
-      await releaseContext(index)
-    }
+      return Promise.race([capture(), aborted])
+    })
   },
 })

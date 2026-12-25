@@ -4,7 +4,7 @@
 
 # Andera Screenshot Worker
 
-This repository is an [Andera](https://andera.top) Worker built to allow screenshots to be taken with the help of Chrome, using [Playwright](https://playwright.dev). The Worker creates 10 slots and opens 10 Chrome tabs, assigning requests to each tab and resetting them once the screenshot has been taken.
+This repository is an [Andera](https://andera.top) Worker built to allow screenshots to be taken with the help of Chrome, using [Playwright](https://playwright.dev). By default, the Worker creates 10 slots, each with its own isolated Chrome context. Once a screenshot has been taken, its pages are closed and everything the site stored is cleared; only the HTTP cache is kept, to speed up later captures.
 
 **Andera** is a high-performance, open-source Task Orchestration Platform (TOP) designed for simplicity, flexibility, and scalability. It enables you to build, run, and manage distributed workers for any kind of task, from AI agents to automation scripts.
 
@@ -45,6 +45,7 @@ Edit `.env` to set your keys and configuration.
 ## Configuration
 
 - All environment variables are documented in `.env.example`.
+- Private addresses (`localhost`, private networks, cloud metadata services) are refused by default: set `ALLOW_PRIVATE_ADDRESSES=true` to capture internal sites. A public name or a redirect that leads to a private address is only detected once connected: the address may receive the request, but no screenshot is returned. If Chrome goes through a proxy (`HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`), only the requested URL is checked and the proxy must do the rest.
 - For advanced configuration, see the [Base Worker Configuration Guide](https://andera.top/docs/base-worker/configuration/).
 
 ---
@@ -112,6 +113,7 @@ To request a screenshot, send a POST request to the `/task` endpoint with a JSON
 
 ```bash
 curl -X POST http://localhost:3000/task \
+  -H "Authorization: Bearer $AUTH_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "function": "screenshot",
@@ -135,7 +137,7 @@ curl -X POST http://localhost:3000/task \
 | url              | string   | (required)      | The URL of the page to capture.                                             |
 | width            | number   | 1280            | Viewport width in pixels.                                                   |
 | height           | number   | 720             | Viewport height in pixels.                                                  |
-| returnType       | string   | "base64"        | "base64" (string) or "binary" (Buffer).                                     |
+| returnType       | string   | "base64"        | "base64" or "binary" (string with one character per byte).                  |
 | waitForSelector  | string   | (none)          | If set, waits for this CSS selector to appear before taking the screenshot. |
 | imageMimeType    | string   | "image/jpeg"    | Output image MIME type: "image/png" or "image/jpeg".                        |
 | quality          | number   | 80              | Image quality (0-100). Used for JPEG only.                                  |

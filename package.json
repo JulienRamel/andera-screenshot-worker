@@ -9,7 +9,8 @@
     "clean": "rm -rf dist",
     "dev": "ts-node src/app.ts",
     "start": "node dist/app.js",
-    "lint": "prettier --write --check \"**/*.{ts,tsx}\""
+    "lint": "prettier --write --check \"**/*.{ts,tsx}\"",
+    "test": "npm run build && node --test test/*.test.cjs"
   },
   "files": [
     "dist"
@@ -20,7 +21,6 @@
   },
   "dependencies": {
     "@andera-top/worker-core": "^0.1.7",
-    "axios": "^1.20.0",
     "dotenv": "^16.5.0",
     "playwright": "^1.64.1"
   },

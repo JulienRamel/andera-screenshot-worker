@@ -1,6 +1,6 @@
-# Contributing to Andera Base Worker
+# Contributing to Andera Screenshot Worker
 
-Thank you for your interest in contributing to Andera Base Worker! Your help makes the project better for everyone.
+Thank you for your interest in contributing to Andera Screenshot Worker! Your help makes the project better for everyone.
 
 ## Table of Contents
 - [Philosophy](#philosophy)
@@ -48,7 +48,7 @@ Andera is open source and community-driven. We value simplicity, clarity, and fo
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the Elastic License 2.0. See the [LICENSE](../LICENSE) file for details.
+By contributing, you agree that your contributions will be licensed under the Elastic License 2.0. See the [LICENCE](LICENCE) file for details.
 
 ---
 

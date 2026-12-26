@@ -1,7 +1,7 @@
 import { defineService } from '@andera-top/worker-core'
 import { chromium, Browser, BrowserContext } from 'playwright'
 import { config } from '../config'
-import { log, error } from '@andera-top/worker-core/dist/utils/logger'
+import { log, warn, error } from '@andera-top/worker-core/dist/utils/logger'
 
 export interface Slot {
   context: BrowserContext
@@ -14,15 +14,36 @@ let browser: Browser | null = null
 // Context pool. Contexts are reused so that repeated captures of a site benefit from its HTTP cache.
 let slots: Slot[] = []
 
-export function takeSlot(): Slot | undefined {
-  const slot = slots.find(({ busy }) => !busy)
-  if (slot) slot.busy = true
-  return slot
+/** After a crash, waits for the browser to be restarted: failing at once would empty the whole queue in the meantime. */
+export async function takeSlot(signal?: AbortSignal): Promise<Slot> {
+  for (;;) {
+    signal?.throwIfAborted()
+    const slot = browser?.isConnected() && slots.find(({ busy }) => !busy)
+    if (slot) {
+      slot.busy = true
+      return slot
+    }
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
 }
 
-export async function openContext(): Promise<BrowserContext> {
+export async function replaceContext(slot: Slot) {
+  try {
+    await slot.context.close()
+    // A task that outlived its browser has no place in the next pool.
+    if (slots.includes(slot)) slot.context = await openContext()
+  } catch (err) {
+    warn('[PLAYWRIGHT]', 'Failed to replace a context:', err)
+  }
+}
+
+async function openContext(): Promise<BrowserContext> {
   if (!browser) throw new Error('Browser not started')
-  return browser.newContext({ ignoreHTTPSErrors: config.baseWorkerSpecificConfig.allowIgnoreSslErrors })
+  return browser.newContext({
+    ignoreHTTPSErrors: config.baseWorkerSpecificConfig.allowIgnoreSslErrors,
+    // Downloads would stay on disk as long as the context.
+    acceptDownloads: false,
+  })
 }
 
 export default defineService({

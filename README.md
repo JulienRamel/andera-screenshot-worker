@@ -99,7 +99,7 @@ The image is named `julienramel/andera-screenshot-worker` by default.
 
 - `POST /task` — Receives tasks for execution
 - `GET /health` — Public status info; more details with authentication
-- `GET /logs` — Last 1000 log lines (authentication required)
+- `GET /logs` — Recent log lines, bounded by `MAX_LOGS` (authentication required)
 - `POST /on` and `/off` — Enable/disable task acceptance
 
 All endpoints return gzipped data. Logs are managed natively.  
@@ -141,7 +141,7 @@ curl -X POST http://localhost:3000/task \
 | waitForSelector  | string   | (none)          | If set, waits for this CSS selector to appear before taking the screenshot. |
 | imageMimeType    | string   | "image/jpeg"    | Output image MIME type: "image/png" or "image/jpeg".                        |
 | quality          | number   | 80              | Image quality (0-100). Used for JPEG only.                                  |
-| delay            | number   | 0               | Delay in milliseconds to wait before taking the screenshot.                 |
+| delay            | number   | 0               | Delay in milliseconds between the end of loading and the screenshot.        |
 
 **Example:**
 ```json
@@ -187,4 +187,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for repository guidelines, and [How to Co
 
 ## License
 
-For license details, see the [LICENSE](LICENSE) file.
+For license details, see the [LICENCE](LICENCE) file.

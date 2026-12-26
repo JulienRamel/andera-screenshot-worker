@@ -4,9 +4,9 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
+    "build": "npm run clean && tsc",
     "watch": "tsc -w",
-    "clean": "rm -rf dist",
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
     "dev": "ts-node src/app.ts",
     "start": "node dist/app.js",
     "lint": "prettier --write --check \"**/*.{ts,tsx}\"",
@@ -26,7 +26,9 @@
   },
   "devDependencies": {
     "@types/dotenv": "^6.1.1",
+    "@types/node": "^22.15.17",
     "prettier": "^3.5.3",
-    "ts-node": "^10.9.2"
+    "ts-node": "^10.9.2",
+    "typescript": "^5.8.3"
   }
 }

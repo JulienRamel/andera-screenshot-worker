@@ -2,6 +2,8 @@ services:
   julienramel-andera-screenshot-worker:
     image: julienramel/andera-screenshot-worker
     restart: unless-stopped
+    # Forwards stop signals and cleans up child processes
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
